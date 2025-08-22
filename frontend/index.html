@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF SaaS Demo</title>
+  <style>
+    body{font-family:system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Helvetica, Arial, sans-serif;max-width:760px;margin:40px auto;padding:0 16px}
+    .card{border:1px solid #ddd;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+    label{display:block;margin:.5rem 0 .25rem}
+    input[type=file],input[type=text]{padding:.5rem;border:1px solid #ccc;border-radius:8px;width:100%}
+    button{padding:.6rem 1rem;border-radius:10px;border:1px solid #333;background:#111;color:#fff;cursor:pointer}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .hint{font-size:.9rem;color:#555}
+    .success{color:#0a7d00}
+    .error{color:#b00020}
+  </style>
+</head>
+<body>
+  <h1>PDF SaaS Demo</h1>
+  <p class="hint">上传 HTML 模板（含 <code>{{field}}</code> 占位符）和 CSV 数据，批量生成 PDF（ZIP 下载）。</p>
+
+  <div class="card">
+    <label>后端地址（示例：http://localhost:8080）</label>
+    <input id="baseUrl" placeholder="http://localhost:8080" value="http://localhost:8080" />
+
+    <label>模板 (HTML)</label>
+    <input id="template" type="file" accept="text/html,.html,.htm" />
+
+    <label>数据 (CSV)</label>
+    <input id="data" type="file" accept="text/csv,.csv" />
+
+    <label>文件名字段（可选，用于命名每个PDF）</label>
+    <input id="fileNameField" placeholder="例如：name 或 id" type="text" />
+
+    <div style="margin-top:12px">
+      <button id="gen" disabled>生成 ZIP</button>
+    </div>
+
+    <p id="status" class="hint"></p>
+    <div id="download"></div>
+  </div>
+
+  <details style="margin-top:20px">
+    <summary>示例模板 & CSV</summary>
+    <pre>
+模板（template.html）：
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans, sans-serif;}</style></head>
+<body>
+  <h1>发票</h1>
+  <p>客户：{{customer}}</p>
+  <p>金额：¥{{amount}}</p>
+  <p>日期：{{date}}</p>
+</body></html>
+
+CSV（data.csv）：
+customer,amount,date
+田中,12000,2025-08-23
+佐藤,8500,2025-08-22
+    </pre>
+  </details>
+
+  <script>
+    const tpl = document.getElementById('template');
+    const dat = document.getElementById('data');
+    const btn = document.getElementById('gen');
+    const statusEl = document.getElementById('status');
+    const download = document.getElementById('download');
+
+    function check(){ btn.disabled = !(tpl.files.length && dat.files.length); }
+    tpl.addEventListener('change', check);
+    dat.addEventListener('change', check);
+
+    btn.addEventListener('click', async () => {
+      const base = document.getElementById('baseUrl').value.replace(/\/$/, '');
+      const fileNameField = document.getElementById('fileNameField').value.trim();
+      const form = new FormData();
+      form.append('template', tpl.files[0]);
+      form.append('data', dat.files[0]);
+      if (fileNameField) form.append('fileNameField', fileNameField);
+
+      btn.disabled = true; statusEl.textContent = '生成中...'; download.innerHTML = '';
+      try {
+        const res = await fetch(base + '/api/generate', { method: 'POST', body: form });
+        if (!res.ok) throw new Error('生成失败：' + res.status);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'pdf-batch.zip'; a.textContent = '下载 ZIP';
+        download.innerHTML = ''; download.appendChild(a);
+        statusEl.textContent = '生成完成'; statusEl.className = 'hint success';
+      } catch (e) {
+        statusEl.textContent = e.message; statusEl.className = 'hint error';
+      } finally { btn.disabled = false; }
+    });
+  </script>
+</body>
+</html>
